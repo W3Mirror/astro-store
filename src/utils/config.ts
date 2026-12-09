@@ -31,6 +31,8 @@ const defineConfig = {
   storeName: storeInputs.storeName,
   announcementMessage: import.meta.env.PUBLIC_ANNOUNCEMENT_MESSAGE,
   siteConfigUrl: storeInputs.siteConfigUrl,
+  // Platform-injected at build time; env only (never in store.json).
+  siteConfigSnapshotUrl: import.meta.env.PUBLIC_SITE_CONFIG_SNAPSHOT_URL,
   customerEngagementEnabled:
     import.meta.env.PUBLIC_CUSTOMER_ENGAGEMENT_ENABLED === "true",
   recommendationsEnabled:

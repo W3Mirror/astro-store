@@ -4,7 +4,8 @@ import type { SiteThemeConfig } from "./theme";
 
 // The effective, per-request store configuration: env-based defaults
 // (`config.storeName`, `config.announcementMessage`) overlaid with values
-// from the per-project site-config endpoint (`PUBLIC_SITE_CONFIG_URL`),
+// from the per-project site-config snapshot (`PUBLIC_SITE_CONFIG_SNAPSHOT_URL`)
+// or, failing that, the site-config endpoint (`PUBLIC_SITE_CONFIG_URL`),
 // when set and reachable. `heroHeading`/`heroSubheading` have no env-based
 // equivalent — they're empty unless the overlay supplies them.
 export interface SiteConfig {
@@ -126,89 +127,134 @@ const envDefaults = (): SiteConfig => ({
   listingPublishableKey: null,
 });
 
-// Fetches the public site-config JSON and overlays it on the env-based
-// defaults. Any failure (network error, timeout, non-2xx, bad JSON, schema
-// mismatch) falls back to the env defaults exactly — never throws.
-//
-// Falling back is intentional (a storefront should stay up even if the
-// config endpoint is down), but doing so *silently* turns a misconfigured
-// or unreachable `PUBLIC_SITE_CONFIG_URL` into an invisible failure — the
-// storefront just quietly renders defaults (no hero, generic store name)
-// forever, with nothing in the logs to explain why. Log every fallback
-// path so a bad URL/outage is diagnosable from server logs instead of
-// looking like "the feature doesn't work".
-const fetchSiteConfig = async (): Promise<SiteConfig> => {
-  const defaults = envDefaults();
+type SiteConfigOverlay = ReturnType<typeof SiteConfigOverlayResult.parse>;
 
+// Overlays a parsed site-config payload on the env-based defaults.
+const applyOverlay = (
+  overlay: SiteConfigOverlay,
+  defaults: SiteConfig,
+): SiteConfig => ({
+  storeName: overlay.storeName || defaults.storeName,
+  announcementMessage:
+    overlay.announcementMessage ?? defaults.announcementMessage,
+  heroHeading: overlay.heroHeading || defaults.heroHeading,
+  heroSubheading: overlay.heroSubheading || defaults.heroSubheading,
+  logoUrl: overlay.logoUrl || defaults.logoUrl,
+  faviconUrl: overlay.faviconUrl || defaults.faviconUrl,
+  heroImageUrl: overlay.heroImageUrl || defaults.heroImageUrl,
+  heroImageAlt: overlay.heroImageAlt || defaults.heroImageAlt,
+  aboutImageUrl: overlay.aboutImageUrl || defaults.aboutImageUrl,
+  whatsappNumber: overlay.whatsappNumber || defaults.whatsappNumber,
+  sizeChartImageUrl: overlay.sizeChartImageUrl || defaults.sizeChartImageUrl,
+  customFitNote: overlay.customFitNote || defaults.customFitNote,
+  shippingText: overlay.shippingText || defaults.shippingText,
+  returnsText: overlay.returnsText || defaults.returnsText,
+  showTestBanner: overlay.showTestBanner ?? defaults.showTestBanner,
+  heroLayout: overlay.heroLayout || defaults.heroLayout,
+  heroFocal: overlay.heroFocal || defaults.heroFocal,
+  heroHeight: overlay.heroHeight || defaults.heroHeight,
+  heroEyebrow: overlay.heroEyebrow || defaults.heroEyebrow,
+  heroSlides: overlay.heroSlides ?? defaults.heroSlides,
+  heroAutoplaySeconds:
+    overlay.heroAutoplaySeconds ?? defaults.heroAutoplaySeconds,
+  theme: {
+    accent: overlay.theme?.accent ?? null,
+    accentContrast: overlay.theme?.accentContrast ?? null,
+    highlight: overlay.theme?.highlight ?? null,
+    canvas: overlay.theme?.canvas ?? null,
+    surface: overlay.theme?.surface ?? null,
+    ink: overlay.theme?.ink ?? null,
+    muted: overlay.theme?.muted ?? null,
+    line: overlay.theme?.line ?? null,
+    radius: overlay.theme?.radius ?? null,
+    headingFont: overlay.theme?.headingFont ?? null,
+    bodyFont: overlay.theme?.bodyFont ?? null,
+    headerLogoHeight: overlay.theme?.headerLogoHeight ?? null,
+    announcementStyle: overlay.theme?.announcementStyle ?? null,
+  },
+  seo:
+    overlay.seo?.reviewStatus === "approved"
+      ? {
+          profile: overlay.seo.profile,
+        }
+      : null,
+  listingPublishableKey: overlay.listingPublishableKey ?? null,
+});
+
+type SiteConfigSource = "snapshot" | "route";
+
+// Fetches one site-config JSON source and overlays it on the defaults.
+// Returns `null` (after logging) on any failure — network error, timeout,
+// non-2xx, bad JSON, schema mismatch — so the caller can try the next
+// source. Never throws.
+const loadFromSource = async (
+  source: SiteConfigSource,
+  url: string,
+  defaults: SiteConfig,
+): Promise<SiteConfig | null> => {
   try {
-    const response = await fetch(config.siteConfigUrl, {
+    const response = await fetch(url, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
 
     if (!response.ok) {
       console.error(
-        `[site-config] GET host=${describeSiteConfigUrl(config.siteConfigUrl)} status=${response.status}; falling back to env defaults.`,
+        `[site-config] GET source=${source} host=${describeSiteConfigUrl(url)} status=${response.status}.`,
       );
-      return defaults;
+      return null;
     }
 
-    const overlay = SiteConfigOverlayResult.parse(await response.json());
-
-    return {
-      storeName: overlay.storeName || defaults.storeName,
-      announcementMessage:
-        overlay.announcementMessage ?? defaults.announcementMessage,
-      heroHeading: overlay.heroHeading || defaults.heroHeading,
-      heroSubheading: overlay.heroSubheading || defaults.heroSubheading,
-      logoUrl: overlay.logoUrl || defaults.logoUrl,
-      faviconUrl: overlay.faviconUrl || defaults.faviconUrl,
-      heroImageUrl: overlay.heroImageUrl || defaults.heroImageUrl,
-      heroImageAlt: overlay.heroImageAlt || defaults.heroImageAlt,
-      aboutImageUrl: overlay.aboutImageUrl || defaults.aboutImageUrl,
-      whatsappNumber: overlay.whatsappNumber || defaults.whatsappNumber,
-      sizeChartImageUrl:
-        overlay.sizeChartImageUrl || defaults.sizeChartImageUrl,
-      customFitNote: overlay.customFitNote || defaults.customFitNote,
-      shippingText: overlay.shippingText || defaults.shippingText,
-      returnsText: overlay.returnsText || defaults.returnsText,
-      showTestBanner: overlay.showTestBanner ?? defaults.showTestBanner,
-      heroLayout: overlay.heroLayout || defaults.heroLayout,
-      heroFocal: overlay.heroFocal || defaults.heroFocal,
-      heroHeight: overlay.heroHeight || defaults.heroHeight,
-      heroEyebrow: overlay.heroEyebrow || defaults.heroEyebrow,
-      heroSlides: overlay.heroSlides ?? defaults.heroSlides,
-      heroAutoplaySeconds:
-        overlay.heroAutoplaySeconds ?? defaults.heroAutoplaySeconds,
-      theme: {
-        accent: overlay.theme?.accent ?? null,
-        accentContrast: overlay.theme?.accentContrast ?? null,
-        highlight: overlay.theme?.highlight ?? null,
-        canvas: overlay.theme?.canvas ?? null,
-        surface: overlay.theme?.surface ?? null,
-        ink: overlay.theme?.ink ?? null,
-        muted: overlay.theme?.muted ?? null,
-        line: overlay.theme?.line ?? null,
-        radius: overlay.theme?.radius ?? null,
-        headingFont: overlay.theme?.headingFont ?? null,
-        bodyFont: overlay.theme?.bodyFont ?? null,
-        headerLogoHeight: overlay.theme?.headerLogoHeight ?? null,
-        announcementStyle: overlay.theme?.announcementStyle ?? null,
-      },
-      seo:
-        overlay.seo?.reviewStatus === "approved"
-          ? {
-              profile: overlay.seo.profile,
-            }
-          : null,
-      listingPublishableKey: overlay.listingPublishableKey ?? null,
-    };
+    return applyOverlay(
+      SiteConfigOverlayResult.parse(await response.json()),
+      defaults,
+    );
   } catch (error) {
     console.error(
-      `[site-config] Failed to fetch/parse host=${describeSiteConfigUrl(config.siteConfigUrl)}; falling back to env defaults.`,
+      `[site-config] Failed to fetch/parse source=${source} host=${describeSiteConfigUrl(url)}.`,
       error,
     );
-    return defaults;
+    return null;
   }
+};
+
+// Resolves the site config from, in order:
+//   1. the static snapshot (`PUBLIC_SITE_CONFIG_SNAPSHOT_URL`, CDN-served,
+//      so the live path does not depend on the store builder being up);
+//   2. the builder's site-config route (`PUBLIC_SITE_CONFIG_URL`);
+//   3. the env-based defaults.
+// A source that is unset is skipped; one that fails falls through to the
+// next. Never throws.
+//
+// Falling back is intentional (a storefront should stay up even if the
+// config endpoint is down), but doing so *silently* turns a misconfigured
+// or unreachable URL into an invisible failure — the storefront just
+// quietly renders defaults (no hero, generic store name) forever, with
+// nothing in the logs to explain why. Log every fallback path so a bad
+// URL/outage is diagnosable from server logs instead of looking like "the
+// feature doesn't work".
+const fetchSiteConfig = async (): Promise<SiteConfig> => {
+  const defaults = envDefaults();
+
+  if (config.siteConfigSnapshotUrl) {
+    const fromSnapshot = await loadFromSource(
+      "snapshot",
+      config.siteConfigSnapshotUrl,
+      defaults,
+    );
+    if (fromSnapshot) return fromSnapshot;
+  }
+
+  if (config.siteConfigUrl) {
+    const fromRoute = await loadFromSource(
+      "route",
+      config.siteConfigUrl,
+      defaults,
+    );
+    if (fromRoute) return fromRoute;
+  }
+
+  console.error("[site-config] No source usable; falling back to env defaults.");
+  return defaults;
 };
 
 // Returns the effective site config for the current request, backed by a
@@ -216,7 +262,9 @@ const fetchSiteConfig = async (): Promise<SiteConfig> => {
 // components rendered within/across requests on the same server instance)
 // to avoid re-fetching on every component that reads it.
 export const getSiteConfig = async (): Promise<SiteConfig> => {
-  if (!config.siteConfigUrl) return envDefaults();
+  if (!config.siteConfigUrl && !config.siteConfigSnapshotUrl) {
+    return envDefaults();
+  }
 
   const now = Date.now();
   if (cached && cached.expiresAt > now) return cached.value;

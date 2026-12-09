@@ -153,6 +153,30 @@ and otherwise builds and deploys identically to the live storefront (same
 adapter, same Build Output API artifact, same `vercel deploy --prebuilt`
 step, just pointed at the test store's publishable key/region).
 
+## Site config: snapshot first, builder route as fallback
+
+`getSiteConfig` (`src/utils/site-config.ts`) resolves the per-store overlay
+from, in order:
+
+1. `PUBLIC_SITE_CONFIG_SNAPSHOT_URL` — a static, CDN-served copy of the same
+   JSON, written by the platform at publish time and on every site-config
+   save (platform-injected env var; not part of `.agents/w3dev/store.json`).
+   With it set, a live store renders its branding without the store builder
+   being reachable.
+2. `PUBLIC_SITE_CONFIG_URL` — the builder's `/api/public/site-config/<id>`
+   route (also resolvable from `store.json`'s `siteConfigUrl`).
+3. The env-based defaults.
+
+An unset or empty source is skipped; a source that fails (network error,
+timeout, non-2xx, bad JSON, schema mismatch) is logged
+(`[site-config] ... source=snapshot|route host=...`) and the next one is tried.
+The 30 s per-instance cache applies to whichever source answered. A build
+without `PUBLIC_SITE_CONFIG_SNAPSHOT_URL` behaves exactly as before.
+
+Preview links and the per-store `Vercel-Cache-Tag` keep deriving from
+`PUBLIC_SITE_CONFIG_URL` only (`previewEndpointUrl`, `utils/cache.ts`), so
+that URL must stay set. Covered by `pnpm test:site-config-snapshot`.
+
 ## First-paint contract
 
 The home response is edge-cacheable for 60 seconds, cart islands hydrate on

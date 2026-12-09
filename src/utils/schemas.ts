@@ -13,6 +13,10 @@ export const configSchema = z.object({
   // `utils/site-config.ts`). When unset, the store runs entirely on the
   // env-based defaults above.
   siteConfigUrl: z.string().optional().default(""),
+  // Optional URL of a static, CDN-served snapshot of the same JSON (see
+  // `utils/site-config.ts`). Tried first; the endpoint above stays the
+  // fallback, and the preview endpoint / cache tag still derive from it.
+  siteConfigSnapshotUrl: z.string().optional().default(""),
   customerEngagementEnabled: z.boolean().optional().default(false),
   recommendationsEnabled: z.boolean().optional().default(false),
   // Which twin of the store this build represents. "test" builds render a
