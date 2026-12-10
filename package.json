@@ -37,6 +37,7 @@
     "test:hero-settings": "node --test scripts/hero-settings.test.mjs",
     "test:preview-mode": "node --test scripts/preview-mode.test.mjs",
     "test:unlisted-products": "node --test scripts/unlisted-products.test.mjs",
+    "test:ajax-cart": "node --test scripts/ajax-cart.test.mjs",
     "test:store-contract": "node --test scripts/store-contract.test.mjs",
     "test:site-config-snapshot": "node --test scripts/site-config-snapshot.test.mjs"
   },

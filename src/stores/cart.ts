@@ -9,6 +9,12 @@ import {
   applyCartPromotion,
   updateCartLineItem,
 } from "../utils/medusa";
+import {
+  clearCartCookie,
+  listenForAltonCartChanges,
+  readCartCookie,
+  writeCartCookie,
+} from "../utils/alton-events";
 import { captureRecommendationSignal } from "../utils/recommendation-actor";
 import { config } from "../utils/config";
 import type { CartResult } from "../utils/schemas";
@@ -86,6 +92,65 @@ export const cart = persistentAtom<z.infer<typeof CartResult>>(
     decode: JSON.parse,
   },
 );
+
+// ---- Shared cart with the Ajax Cart (Alton) ------------------------------
+//
+// The Ajax Cart (`/cart.js`, `/cart/add.js`, ...) runs on the server and
+// reads the Medusa cart id from the `kivo_cart_id` cookie. This store mirrors
+// its own cart id into that cookie, adopts a cart the Ajax Cart created, and
+// refreshes itself when Alton says it changed the cart (`alton-cart-changed`).
+
+// Reloads the cart behind the cookie (or, without one, the stored cart id).
+// A cart that is gone or already an order resets the store and the cookie.
+export async function refreshCartFromServer(cookieDocument?: {
+  cookie: string;
+}) {
+  const cartId = readCartCookie(cookieDocument) ?? cart.get()?.id;
+  if (!cartId) {
+    if (cart.get()?.id) cart.set(emptyCart);
+    return;
+  }
+  const data = await getCart(cartId);
+  if (data) {
+    cart.set(data);
+  } else {
+    cart.set(emptyCart);
+    clearCartCookie(cookieDocument);
+  }
+}
+
+// Wires the cookie mirror and the `alton-cart-changed` listener. Runs once in
+// the browser when this module loads; the arguments exist for tests.
+export function startCartSync(
+  options: {
+    cookieDocument?: { cookie: string };
+    target?: Parameters<typeof listenForAltonCartChanges>[1];
+  } = {},
+) {
+  const { cookieDocument } = options;
+  const cookieId = readCartCookie(cookieDocument);
+  if (cookieId && cookieId !== cart.get()?.id) {
+    // The Ajax Cart created (or switched) the cart: adopt it, then load it.
+    cart.set({ ...emptyCart, id: cookieId });
+    void refreshCartFromServer(cookieDocument).catch((error) =>
+      console.warn("Could not load the cart behind the cart cookie", error),
+    );
+  }
+
+  const unsubscribe = cart.subscribe((value) => {
+    if (value?.id) writeCartCookie(value.id, cookieDocument);
+  });
+  const stopListening = listenForAltonCartChanges(() => {
+    void refreshCartFromServer(cookieDocument).catch((error) =>
+      console.warn("Could not refresh the cart after Alton changed it", error),
+    );
+  }, options.target);
+
+  return () => {
+    unsubscribe();
+    stopListening();
+  };
+}
 
 // Fetch cart data if a cart exists in local storage, this is called during session start only
 // This is useful to validate if the cart still exists in Medusa and if it's not empty
@@ -180,6 +245,7 @@ export function clearCart() {
   mutationGeneration += 1;
   mutationVersion += 1;
   cart.set(emptyCart);
+  clearCartCookie();
   cartError.set(null);
   isCartUpdating.set(false);
 }
@@ -226,3 +292,5 @@ export function updateCartItem(lineId: string, quantity: number) {
     }
   });
 }
+
+if (typeof window !== "undefined") startCartSync();
