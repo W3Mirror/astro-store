@@ -210,6 +210,14 @@ custom domains are arbitrary. Do not remove it.
 Cookies must never set a `Domain` attribute: a `Domain=.mykivo.store` cookie
 would be shared by every shop. `pnpm test:canonical-host` greps for it.
 
+**This project is untrusted by the platform.** The router never sends it shop
+admin traffic: `/admin/oauth/*` and `/admin/api/*` are answered (or signed and
+forwarded to the commerce API) before the rewrite, and `authorization`,
+`x-shopify-access-token`, `x-kivo-*` and `x-shop-router-*` headers are removed
+from every request it receives. Do not add handlers for those paths, and never
+read or log such headers if a request ever carries one. Cookies are passed
+through, so keep them host-only.
+
 A template built before these fields existed ignores them, never redirects and
 keeps working through the router. Covered by `pnpm test:canonical-host` and
 `pnpm test:allowed-domains`.
@@ -323,7 +331,7 @@ bun run preview             # wrangler dev, real workerd + ASSETS binding
 
 When `PUBLIC_SITE_CONFIG_URL` returns an approved `seo` profile, the runtime emits canonical, OpenGraph, Twitter, robots, sitemap, structured-data, About/FAQ, and `llms.txt` output. Draft profiles are not returned by ecomm-ai and therefore never affect a deployment.
 
-After deployment, verify `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/about`, `/faq` (when configured), homepage Organization/WebSite JSON-LD, and one product's Product JSON-LD. Canonical URLs use the request origin so the production Vercel domain or attached custom domain remains authoritative. Keep `PUBLIC_SITE_CONFIG_URL` reachable at runtime; the existing safe fallback keeps the store available but cannot supply project-specific metadata.
+After deployment, verify `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/about`, `/faq` (when configured), homepage Organization/WebSite JSON-LD, and one product's Product JSON-LD. Canonical URLs use the store's `primaryHost` from the site config (see "Canonical host" above) and fall back to the request origin when it is `null`, so a store without a primary host, or an older payload, still works on whichever host serves it. Keep `PUBLIC_SITE_CONFIG_URL` reachable at runtime; the existing safe fallback keeps the store available but cannot supply project-specific metadata.
 
 # Provider runtime safety
 
