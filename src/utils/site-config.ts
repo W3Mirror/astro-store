@@ -52,6 +52,11 @@ export interface SiteConfig {
   // Publishable key for product LISTINGS (see `utils/visibility.ts`); null
   // means "no listing key" — listings then use the storefront's own key.
   listingPublishableKey: string | null;
+  // Canonical host handling (`utils/canonical-host.ts`): the one host
+  // canonical URLs point at (`null` = none, so no redirects), and the
+  // platform hosts that 301 to it.
+  primaryHost: string | null;
+  redirectHosts: string[];
 }
 
 export interface SeoConfig {
@@ -125,6 +130,8 @@ const envDefaults = (): SiteConfig => ({
   },
   seo: null,
   listingPublishableKey: null,
+  primaryHost: null,
+  redirectHosts: [],
 });
 
 type SiteConfigOverlay = ReturnType<typeof SiteConfigOverlayResult.parse>;
@@ -179,6 +186,8 @@ const applyOverlay = (
         }
       : null,
   listingPublishableKey: overlay.listingPublishableKey ?? null,
+  primaryHost: overlay.primaryHost ?? null,
+  redirectHosts: overlay.redirectHosts ?? [],
 });
 
 type SiteConfigSource = "snapshot" | "route";

@@ -7,6 +7,7 @@ import TestStoreBanner from "../components/TestStoreBanner.astro";
 import PreviewBanner from "../components/PreviewBanner.astro";
 import DialogController from "../components/DialogController.astro";
 import WhatsappFloatButton from "../components/WhatsappFloatButton.astro";
+import { canonicalOrigin } from "../utils/canonical-host";
 import { getSiteConfig } from "../utils/site-config";
 import { config } from "../utils/config";
 import { googleFontsHref, themeStyleBlock } from "../utils/theme";
@@ -36,7 +37,12 @@ const {
   jsonLd,
   robots: pageRobots,
 } = Astro.props as Props;
-const canonical = new URL(canonicalPath, Astro.url.origin).toString();
+// Canonical URLs always name the store's primary host, so a deployment or
+// secondary host points search engines at it (`utils/canonical-host.ts`).
+const canonical = new URL(
+  canonicalPath,
+  canonicalOrigin(siteConfig, Astro.url),
+).toString();
 // A test-environment build always wins over the remote site-config overlay:
 // it must never be indexable, regardless of what the live storefront's
 // SEO review status says.

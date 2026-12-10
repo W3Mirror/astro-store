@@ -1,12 +1,13 @@
 import type { APIRoute } from "astro";
 import { getProducts } from "../utils/medusa";
+import { canonicalOrigin } from "../utils/canonical-host";
 import { getSiteConfig } from "../utils/site-config";
 
 const clean = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
 
 export const GET: APIRoute = async ({ site, url }) => {
   const config = await getSiteConfig();
-  const origin = site?.origin || url.origin;
+  const origin = site?.origin || canonicalOrigin(config, url);
   const products = (await getProducts({ limit: 100 })).filter(
     (product) => product !== null,
   );

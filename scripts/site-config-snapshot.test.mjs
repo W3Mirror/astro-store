@@ -104,6 +104,53 @@ test("snapshot first: a reachable snapshot wins and the builder route is never f
   assert.deepEqual(net.logs, []);
 });
 
+test("canonical hosts: primaryHost and redirectHosts come through from the snapshot", async () => {
+  stubNetwork({
+    [SNAPSHOT_URL]: () =>
+      json({
+        storeName: "Snapshot Store",
+        primaryHost: "www.shop.com",
+        redirectHosts: ["store-demo-abc.vercel.app", "demo.mykivo.store"],
+      }),
+  });
+  const { getSiteConfig } = await loadSiteConfig({
+    snapshotUrl: SNAPSHOT_URL,
+    routeUrl: "",
+  });
+
+  const siteConfig = await getSiteConfig();
+
+  assert.equal(siteConfig.primaryHost, "www.shop.com");
+  assert.deepEqual(siteConfig.redirectHosts, [
+    "store-demo-abc.vercel.app",
+    "demo.mykivo.store",
+  ]);
+});
+
+test("canonical hosts: a payload without them means no canonical host and no redirects", async () => {
+  stubNetwork({ [SNAPSHOT_URL]: () => json({ storeName: "Older Payload" }) });
+  const { getSiteConfig } = await loadSiteConfig({
+    snapshotUrl: SNAPSHOT_URL,
+    routeUrl: "",
+  });
+
+  const siteConfig = await getSiteConfig();
+
+  assert.equal(siteConfig.storeName, "Older Payload");
+  assert.equal(siteConfig.primaryHost, null);
+  assert.deepEqual(siteConfig.redirectHosts, []);
+});
+
+test("canonical hosts: the env defaults carry no canonical host", async () => {
+  stubNetwork({});
+  const { getSiteConfig } = await loadSiteConfig({ routeUrl: "" });
+
+  const siteConfig = await getSiteConfig();
+
+  assert.equal(siteConfig.primaryHost, null);
+  assert.deepEqual(siteConfig.redirectHosts, []);
+});
+
 test("snapshot first: the snapshot alone is enough when the route URL is unset", async () => {
   const net = stubNetwork({
     [SNAPSHOT_URL]: () => json({ storeName: "Snapshot Only" }),

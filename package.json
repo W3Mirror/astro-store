@@ -39,7 +39,10 @@
     "test:unlisted-products": "node --test scripts/unlisted-products.test.mjs",
     "test:ajax-cart": "node --test scripts/ajax-cart.test.mjs",
     "test:store-contract": "node --test scripts/store-contract.test.mjs",
-    "test:site-config-snapshot": "node --test scripts/site-config-snapshot.test.mjs"
+    "test:site-config-snapshot": "node --test scripts/site-config-snapshot.test.mjs",
+    "test:canonical-host": "node --test scripts/canonical-host.test.mjs",
+    "test:allowed-domains": "node --test scripts/allowed-domains.test.mjs",
+    "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^12.6.13",

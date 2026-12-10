@@ -177,6 +177,43 @@ Preview links and the per-store `Vercel-Cache-Tag` keep deriving from
 `PUBLIC_SITE_CONFIG_URL` only (`previewEndpointUrl`, `utils/cache.ts`), so
 that URL must stay set. Covered by `pnpm test:site-config-snapshot`.
 
+## Canonical host (`primaryHost`, `redirectHosts`, `allowedDomains`)
+
+A store is served on several hosts: its permanent `{shop}.mykivo.store` host
+(routed by the platform's edge router to this project's `{project}.vercel.app`
+deployment), its `{project}.vercel.app` host and, when connected, a custom
+domain. The platform picks ONE primary host (a verified, correctly configured
+custom domain, else the `{shop}.mykivo.store` host) and sends it in the site
+config, which `getSiteConfig` exposes as:
+
+- `primaryHost`: the host canonical URLs point at, or `null` (no canonical
+  host, no redirects: older payloads and stores without a shop handle yet).
+- `redirectHosts`: the platform hosts that answer `GET`/`HEAD` with a 301 to
+  `primaryHost` (path and query kept, including `?preview=`).
+
+`src/middleware.ts` does the redirect first (`src/utils/canonical-host.ts`).
+It only redirects a host that is explicitly listed in `redirectHosts`, so a
+deployment URL (`xyz-git-abc.vercel.app`, used by publish verification) and a
+custom domain are never redirected, a redirect loop is impossible, and the test
+site (whose payload names only its own hosts) never redirects to the live site.
+Non-GET/HEAD requests are never redirected. `BaseLayout.astro`, `robots.txt`,
+`sitemap.xml` and `llms.txt` build canonical URLs with `canonicalOrigin`.
+
+`astro.config.vercel.mjs` sets `security.allowedDomains: [{ protocol: "https" }]`.
+Behind the router the function's `Host` is `{project}.vercel.app` and the
+visitor's host arrives in `x-forwarded-host`; Astro only honours that header
+for hosts matching `allowedDomains`, otherwise `Astro.url` is
+`https://localhost` (which breaks the form origin check and canonical URLs).
+An entry without a `hostname` matches any host, which is required because
+custom domains are arbitrary. Do not remove it.
+
+Cookies must never set a `Domain` attribute: a `Domain=.mykivo.store` cookie
+would be shared by every shop. `pnpm test:canonical-host` greps for it.
+
+A template built before these fields existed ignores them, never redirects and
+keeps working through the router. Covered by `pnpm test:canonical-host` and
+`pnpm test:allowed-domains`.
+
 ## First-paint contract
 
 The home response is edge-cacheable for 60 seconds, cart islands hydrate on

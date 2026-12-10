@@ -26,6 +26,19 @@ export default defineConfig({
 
   integrations: [svelte()],
 
+  // Behind the `{shop}.mykivo.store` router (or any custom domain) the
+  // function sees `host = {project}.vercel.app` and the visitor's host only
+  // in `x-forwarded-host`. Astro honours that header only for hosts matching
+  // `allowedDomains`; with the default (empty) list `Astro.url` falls back to
+  // `https://localhost`, which breaks the built-in form origin check, the
+  // customer-account CSRF check and every canonical URL. An entry without a
+  // `hostname` matches any host (stores sit on arbitrary custom domains), and
+  // pinning `protocol` keeps `x-forwarded-proto` restricted to https. See
+  // DEPLOY.md, "Canonical host".
+  security: {
+    allowedDomains: [{ protocol: "https" }],
+  },
+
   vite: {
     plugins: [
       tailwindcss(),

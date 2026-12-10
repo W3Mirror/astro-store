@@ -97,6 +97,17 @@ export const ThemeOverlayResult = z.object({
     .optional(),
 });
 
+// A bare lower-case DNS hostname (no scheme, port, path or wildcard). The
+// platform derives `primaryHost`/`redirectHosts` itself, but they steer a 301
+// to another origin, so this template re-validates them rather than trusting
+// the payload.
+const HostnameSchema = z
+  .string()
+  .max(253)
+  .regex(
+    /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/,
+  );
+
 // Shape of the JSON served by the public per-project site-config endpoint.
 // Every field is optional/nullable — the overlay only applies fields that
 // come back as non-empty strings, falling back to the env-based `config`
@@ -152,6 +163,13 @@ export const SiteConfigOverlayResult = z.object({
   // only at their product URL) stay out of them — see `utils/visibility.ts`.
   // `.catch(null)`: a malformed value must never drop every other setting.
   listingPublishableKey: z.string().min(1).nullable().optional().catch(null),
+  // Canonical host handling (see `utils/canonical-host.ts`). `primaryHost`
+  // is the one host canonical URLs point at; `redirectHosts` are the
+  // platform hosts that 301 to it. Both `.catch`: an older payload omits
+  // them, and a value that is not a plain hostname degrades to "no
+  // canonical host, no redirects" instead of dropping every other setting.
+  primaryHost: HostnameSchema.nullable().optional().catch(null),
+  redirectHosts: z.array(HostnameSchema).max(10).optional().catch([]),
   seo: z
     .object({
       profile: z.object({

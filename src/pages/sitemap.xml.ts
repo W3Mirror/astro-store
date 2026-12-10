@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { getProducts } from "../utils/medusa";
+import { canonicalOrigin } from "../utils/canonical-host";
 import { getSiteConfig } from "../utils/site-config";
 
 const escapeXml = (value: string) =>
@@ -19,7 +20,7 @@ export const GET: APIRoute = async ({ site, url }) => {
   const config = await getSiteConfig();
   if (config.seo?.profile.indexable === false)
     return new Response("", { status: 404 });
-  const origin = site?.origin || url.origin;
+  const origin = site?.origin || canonicalOrigin(config, url);
   const products = (await getProducts({ limit: 500 })).filter(
     (product) => product !== null,
   );
